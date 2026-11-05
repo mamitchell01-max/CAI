@@ -1,0 +1,74 @@
+# Option C: simulate the gain-share AstraSync would earn if it wins the RFP
+library(ggplot2)
+ 
+set.seed(123)
+n_sims <- 10000
+ 
+# Triangular distribution for client savings ($ millions)
+low  <- 3.2
+mode <- 5.6
+high <- 12.8
+ 
+# Inverse-CDF sampling from a triangular distribution
+rtri <- function(n, a, c, b) {
+  u  <- runif(n)
+  Fc <- (c - a) / (b - a)
+  ifelse(u < Fc,
+         a + sqrt(u * (b - a) * (c - a)),
+         b - sqrt((1 - u) * (b - a) * (b - c)))
+}
+# (Equivalent: triangle::rtriangle(n_sims, a = low, b = high, c = mode))
+ 
+savings <- rtri(n_sims, low, mode, high)
+ 
+# Gain-share table ($ millions)
+share_of_savings <- function(s) {
+  ifelse(s < 4, 0,
+  ifelse(s < 6, 0.20 * (s - 4),
+  ifelse(s < 8, 0.4 + 0.40 * (s - 6),
+                1.2 + 0.60 * (s - 8))))
+}
+ 
+sim <- data.frame(savings = savings,
+                  share   = share_of_savings(savings))
+ 
+share_mean   <- mean(sim$share)
+share_median <- median(sim$share)
+ 
+cat("Mean share of savings:   $", round(share_mean, 3), "M\n")
+cat("Median share of savings: $", round(share_median, 3), "M\n")
+ 
+stats <- data.frame(
+  stat  = c(paste0("Mean: $",   round(share_mean, 2),   "M"),
+            paste0("Median: $", round(share_median, 2), "M")),
+  value = c(share_mean, share_median)
+)
+ 
+ggplot(sim, aes(x = share)) +
+  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
+  geom_vline(data = stats,
+             aes(xintercept = value, color = stat, linetype = stat),
+             linewidth = 1) +
+  scale_color_manual(values = c("firebrick", "darkorange")) +
+  scale_linetype_manual(values = c("solid", "dashed")) +
+  labs(title    = "Option C: Simulated Gain-Share for AstraSync",
+       subtitle = paste0("Based on ", format(n_sims, big.mark = ","),
+                         " simulations of client savings (triangular: 3.2M, 5.6M, 12.8M)"),
+       x = "Share of savings ($ millions)",
+       y = "Count",
+       color = NULL, linetype = NULL) +
+  theme_minimal() +
+  theme(legend.position = "top")
+ 
+# =========================
+# Expected payoffs (PV at 1.5% per month, 18 months)
+# =========================
+r <- 0.015; n <- 18; cost <- 1200 * 100
+AF <- (1 - (1 + r)^-n) / r      # annuity factor = 15.6726
+DF <- (1 + r)^-n                # month-18 discount factor = 0.7649
+ 
+EV_A <- (152000 - cost) * AF
+EV_B <- (125000 - cost) * AF + 0.7 * 800000 * DF
+EV_C <- 0.4 * ((150000 - cost) * AF + share_mean * 1e6 * DF)
+ 
+round(c(A = EV_A, B = EV_B, C = EV_C), 2)
